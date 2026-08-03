@@ -1,0 +1,4 @@
+interface:
+  display_name: "极鲸云 Temu 选品与市场调研"
+  short_description: "搜索 Temu 商品、店铺、关键词、类目与评论，完成选品和市场分析"
+  default_prompt: "使用 $geekbi-temu-research-skill 调研一个 Temu 市场机会，并给出可执行的选品结论。"
