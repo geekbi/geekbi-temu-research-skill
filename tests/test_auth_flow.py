@@ -11,7 +11,11 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SEARCH_SCRIPT = PROJECT_ROOT / "scripts" / "temu_goods_search.py"
+SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+SEARCH_SCRIPT = SCRIPTS_DIR / "temu_goods_search.py"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from geekbi_auth import SKILL_VERSION, SKILL_VERSION_HEADER
 
 
 class AuthFlowHandler(BaseHTTPRequestHandler):
@@ -19,9 +23,26 @@ class AuthFlowHandler(BaseHTTPRequestHandler):
     requests = []
 
     def do_GET(self):
-        type(self).requests.append(("GET", self.path, self.headers.get("token")))
+        type(self).requests.append(
+            (
+                "GET",
+                self.path,
+                self.headers.get("token"),
+                self.headers.get(SKILL_VERSION_HEADER),
+            )
+        )
+        if "keyword=force-error" in self.path:
+            self._json(400, {"code": 40001, "msg": "查询条件不合法"})
+            return
         if self.headers.get("token") == "Bearer access-token":
-            self._json(200, {"code": 0, "data": {"total": 0, "list": []}})
+            self._json(
+                200,
+                {
+                    "code": 0,
+                    "data": {"total": 0, "list": []},
+                    "legacyExtra": "不应输出的旧实例扩展字段",
+                },
+            )
             return
         self._json(
             401,
@@ -41,7 +62,14 @@ class AuthFlowHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        type(self).requests.append(("POST", self.path, body.decode("utf-8")))
+        type(self).requests.append(
+            (
+                "POST",
+                self.path,
+                body.decode("utf-8"),
+                self.headers.get(SKILL_VERSION_HEADER),
+            )
+        )
         if not type(self).approved:
             self._json(
                 202,
@@ -129,6 +157,7 @@ class AuthFlowTest(unittest.TestCase):
         self.assertEqual(0, third.returncode)
         self.assertEqual(0, json.loads(third.stdout)["code"])
         self.assertNotIn("access-token", third.stdout)
+        self.assertNotIn("不应输出的旧实例扩展字段", third.stdout)
         self.assertEqual(0o600, stat.S_IMODE(self.auth_file.stat().st_mode))
 
         authorized_gets = [
@@ -136,6 +165,30 @@ class AuthFlowTest(unittest.TestCase):
             if item[0] == "GET" and item[2] == "Bearer access-token"
         ]
         self.assertEqual(1, len(authorized_gets))
+        self.assertTrue(AuthFlowHandler.requests)
+        self.assertTrue(all(item[3] == SKILL_VERSION for item in AuthFlowHandler.requests))
+
+    def test_http_error_should_surface_server_msg(self):
+        env = os.environ.copy()
+        env["GEEKBI_AUTH_FILE"] = str(self.auth_file)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SEARCH_SCRIPT),
+                "--base-url",
+                self.base_url,
+                "--param",
+                "keyword=force-error",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(1, result.returncode)
+        self.assertEqual("查询条件不合法", json.loads(result.stderr)["msg"])
+        self.assertEqual(SKILL_VERSION, AuthFlowHandler.requests[-1][3])
 
 
 if __name__ == "__main__":

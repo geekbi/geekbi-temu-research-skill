@@ -7,7 +7,7 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from geekbi_auth import LoginRequired, authenticated_json_request
+from geekbi_auth import LoginRequired, authenticated_json_request, response_message
 
 
 DEFAULT_BASE_URL = "https://openapi.geekbi.com"
@@ -79,11 +79,10 @@ def validate_response(payload):
     if not isinstance(payload, dict):
         raise ValueError("接口响应必须是 JSON 对象")
     if payload.get("code") != 0:
-        raise ValueError(f"接口返回失败: {payload.get('msg', payload)}")
+        raise ValueError(response_message(payload, "接口返回失败"))
     if not isinstance(payload.get("data"), dict):
         raise ValueError("成功响应缺少 data 对象")
-    if "notice" in payload and not isinstance(payload["notice"], str):
-        raise ValueError("notice 必须是字符串")
+    return {"code": 0, "data": payload["data"]}
 
 
 def main():
@@ -109,12 +108,15 @@ def main():
             args.base_url,
             args.timeout,
         )
-        validate_response(payload)
+        payload = validate_response(payload)
     except LoginRequired as error:
         print(json.dumps(error.public_payload(), ensure_ascii=False, indent=2))
         return 2
     except (ValueError, HTTPError, URLError, TimeoutError) as error:
-        print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
+        print(
+            json.dumps({"error": True, "msg": str(error)}, ensure_ascii=False),
+            file=sys.stderr,
+        )
         return 1
 
     print(json.dumps(payload, ensure_ascii=False, indent=2))

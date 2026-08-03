@@ -12,6 +12,8 @@ from urllib.request import Request, urlopen
 
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 1
+SKILL_VERSION = "1.0.0"
+SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 
 
 class LoginRequired(Exception):
@@ -103,11 +105,29 @@ def _read_http_error(error):
         return None
 
 
+def response_message(payload, fallback):
+    if isinstance(payload, dict):
+        message = payload.get("msg")
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+    return fallback
+
+
+def _api_headers(content_type=None):
+    headers = {
+        "Accept": "application/json",
+        SKILL_VERSION_HEADER: SKILL_VERSION,
+    }
+    if content_type:
+        headers["Content-Type"] = content_type
+    return headers
+
+
 def _post_json(url, body, timeout):
     request = Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
+        headers=_api_headers("application/json"),
         method="POST",
     )
     with urlopen(request, timeout=timeout) as response:
@@ -160,6 +180,9 @@ def complete_pending_login(base_url, timeout):
             server.pop("pending", None)
             _save_state(payload)
             return False
+        message = response_message(error_payload, None)
+        if message:
+            raise ValueError(message) from error
         raise
 
     response_data = response.get("data", {}) if isinstance(response, dict) else {}
@@ -172,7 +195,7 @@ def complete_pending_login(base_url, timeout):
             pending=True,
         )
     if response.get("code") != 0 or not isinstance(response.get("data"), dict):
-        raise ValueError(f"登录令牌响应异常: {response}")
+        raise ValueError(response_message(response, "登录令牌响应异常"))
     token_data = response["data"]
     access_token = token_data.get("accessToken")
     if not isinstance(access_token, str) or not access_token:
@@ -220,7 +243,7 @@ def _save_challenge(base_url, response_payload):
 
 def authenticated_json_request(url, base_url, timeout):
     complete_pending_login(base_url, timeout)
-    headers = {"Accept": "application/json"}
+    headers = _api_headers()
     authorization = _authorization_header(base_url)
     if authorization:
         headers["token"] = authorization
@@ -233,4 +256,7 @@ def authenticated_json_request(url, base_url, timeout):
         data = error_payload.get("data", {}) if isinstance(error_payload, dict) else {}
         if error.code == 401 and isinstance(data, dict) and data.get("error") == "AUTH_REQUIRED":
             _save_challenge(base_url, error_payload)
+        message = response_message(error_payload, None)
+        if message:
+            raise ValueError(message) from error
         raise
