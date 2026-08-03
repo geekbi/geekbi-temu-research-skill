@@ -1,4 +1,0 @@
-interface:
-  display_name: "Temu店铺搜索"
-  short_description: "搜索和筛选 Temu 店铺，分析店铺规模、表现、竞争与运营策略"
-  default_prompt: "使用 $temu-shop-search 搜索值得关注的 Temu 店铺，并分析其经营表现与竞争策略。"

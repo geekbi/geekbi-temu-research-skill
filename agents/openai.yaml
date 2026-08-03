@@ -1,4 +1,4 @@
 interface:
-  display_name: "Temu商品搜索"
-  short_description: "搜索和筛选 Temu 商品，完成选品、竞品对比与机会分析"
-  default_prompt: "使用 $geekbi-temu-research-skill 搜索值得关注的 Temu 商品，并给出选品结论。"
+  display_name: "Temu数据分析与市场调研"
+  short_description: "整合商品、店铺、类目、关键词和评论数据完成 Temu 选品调研"
+  default_prompt: "使用 $geekbi-temu-research-skill 分析 Temu 市场机会，并结合商品、店铺、类目、关键词和评论数据给出选品建议。"

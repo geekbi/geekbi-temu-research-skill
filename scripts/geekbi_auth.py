@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 1
-SKILL_VERSION = "1.1.0"
+SKILL_VERSION = "1.4.0"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 
 
