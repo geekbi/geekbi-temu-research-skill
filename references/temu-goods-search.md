@@ -102,13 +102,13 @@ OpenAPI 在服务端提示配置非空时返回一级 `notice`：
 
 - `data.total` 是当前条件下的命中总数。
 - `data.list` 是当前页商品列表，核心字段包括商品 ID、店铺 ID、标题、图片、类目、价格、供货价、销量、销售额、增长率、评分、评论数、库存、状态、托管模式和时间字段。
-- Python 脚本会在收到响应后为每个包含 `goodsId` 的商品补充 `detailUrl`：`https://www.geekbi.com/data/goods/detail?goodsId=<商品ID>&region=<请求站点ID>`。这是客户端根据 `goodsId` 和本次 `regionId` 生成的字段，不是 OpenAPI 原始字段；未传 `regionId` 时使用默认值 `211`。
-- 对用户展示商品时，将 `detailUrl` 输出为可点击的 Markdown 链接，例如 `[查看详情](<detailUrl>)`，不要只展示不可点击的商品 ID。
+- 服务端会为每个商品返回 `linkUrl`，指向该商品在极鲸云的 Temu 商品详情页。
+- 对用户展示商品时，将服务端返回的 `linkUrl` 输出为可点击的 Markdown 链接，例如 `[查看 Temu 详情](<linkUrl>)`。Python 和 Skill 不得根据商品 ID 或站点 ID 自行拼接、猜测或补全链接；服务端未返回时不要生成替代链接。
 - 评论分析使用 `reviewNum`。
 - 商品标识包括 `isAd`、`isPresale`、`isCustom`；同款数（跟卖数）使用 `similarNum`。
 - 金额字段的具体币种必须结合站点口径说明，不根据字段名自行推断。
 
-Python 脚本保留服务端响应，并只在商品对象中补充 `detailUrl`。本轮只要成功调用接口，无论输出原始结果、简短回答还是分析结论，都必须检查一级 `notice`：非空时在最终答复末尾以 Markdown 引用 `> 服务端原文` 输出，不要打印 `notice` JSON；字段缺失、为空或仅含空白时不输出提示。
+Python 脚本原样保留服务端响应，不新增或改写商品链接。本轮只要成功调用接口，无论输出原始结果、简短回答还是分析结论，都必须检查一级 `notice`：非空时在最终答复末尾以 Markdown 引用 `> 服务端原文` 输出，不要打印 `notice` JSON；字段缺失、为空或仅含空白时不输出提示。
 
 ## 校验与失败处理
 

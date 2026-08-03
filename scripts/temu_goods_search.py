@@ -11,8 +11,6 @@ from urllib.request import Request, urlopen
 
 DEFAULT_BASE_URL = "https://openapi.geekbi.com"
 ENDPOINT = "/api/v1/temu/goods/ai-search"
-DETAIL_PAGE_BASE_URL = "https://www.geekbi.com/data/goods/detail"
-DEFAULT_REGION_ID = "211"
 BASE_PARAMS = {
     "keyword",
     "regionId",
@@ -92,30 +90,6 @@ def validate_response(payload):
         raise ValueError("notice 必须是字符串")
 
 
-def get_last_param(params, key, default=None):
-    for param_key, value in reversed(params):
-        if param_key == key:
-            return value
-    return default
-
-
-def add_detail_urls(payload, params):
-    """为商品结果补充 GeekBI 详情页链接，不修改 OpenAPI 服务端数据。"""
-    region_id = get_last_param(params, "regionId", DEFAULT_REGION_ID) or DEFAULT_REGION_ID
-    items = payload.get("data", {}).get("list")
-    if not isinstance(items, list):
-        return
-
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        goods_id = item.get("goodsId")
-        if goods_id is None or str(goods_id).strip() == "":
-            continue
-        query = urlencode({"goodsId": str(goods_id), "region": str(region_id)})
-        item["detailUrl"] = f"{DETAIL_PAGE_BASE_URL}?{query}"
-
-
 def main():
     parser = argparse.ArgumentParser(description="查询 Temu 商品并输出 JSON")
     parser.add_argument(
@@ -136,7 +110,6 @@ def main():
         params = parse_params(args.param)
         payload = request_json(build_url(args.base_url, params), args.timeout)
         validate_response(payload)
-        add_detail_urls(payload, params)
     except (ValueError, HTTPError, URLError, TimeoutError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 1
