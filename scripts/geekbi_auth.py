@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""极鲸云 OpenAPI Agent 登录状态与 Bearer 请求封装。"""
+"""极鲸云 Agent 登录状态与 Bearer 请求封装。"""
 
 import json
 import os
@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 1
-SKILL_VERSION = "1.0.0"
+SKILL_VERSION = "1.1.0"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 
 

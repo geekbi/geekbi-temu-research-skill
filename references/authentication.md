@@ -1,4 +1,4 @@
-# 极鲸云 OpenAPI 登录约定
+# 极鲸云登录约定
 
 ## 触发条件
 
@@ -59,7 +59,7 @@
 GET /agent/auth/login?loginCode=...
 ```
 
-该页面进入极鲸云统一登录。登录成功后由 OpenAPI 内置回调页显示“登录成功，请返回原对话”，用户无需复制任何内容。
+该页面进入极鲸云统一登录。登录成功后由极鲸云内置回调页显示“登录成功，请返回原对话”，用户无需复制任何内容。
 
 ### 交换 Token
 
@@ -89,6 +89,7 @@ Content-Type: application/json
 | --- | --- |
 | `temu.goods.read` | Temu 商品查询与分析 |
 | `temu.shops.read` | Temu 店铺查询与分析 |
+| `temu.sites.read` | Temu 站点列表与站点解析 |
 | `temu.keywords.read` | Temu 关键词查询与分析 |
 | `temu.categories.read` | Temu 类目查询与分析 |
 | `temu.reviews.read` | Temu 评论查询与分析 |

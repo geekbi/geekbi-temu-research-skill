@@ -90,7 +90,7 @@ def main():
     parser.add_argument(
         "--base-url",
         default=DEFAULT_BASE_URL,
-        help=f"OpenAPI 基础地址，默认 {DEFAULT_BASE_URL}",
+        help=f"极鲸云服务地址，默认 {DEFAULT_BASE_URL}",
     )
     parser.add_argument(
         "--param",
