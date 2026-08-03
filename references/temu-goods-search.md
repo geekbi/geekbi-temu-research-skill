@@ -20,18 +20,39 @@ python3 scripts/temu_goods_search.py \
   --param "order=desc"
 ```
 
-脚本默认访问 `https://openapi.geekbi.com`。
+按类目查询时重复传入一个或多个类目 ID：
+
+```bash
+python3 scripts/temu_goods_search.py \
+  --param "catIds=一级或二级类目ID" \
+  --param "regionId=211" \
+  --param "size=20" \
+  --param "sort=monthSold" \
+  --param "order=desc"
+```
+
+脚本默认访问 `https://openapi.geekbi.com`。服务端要求登录时，脚本按 [极鲸云 OpenAPI 登录约定](authentication.md) 返回登录地址；用户完成网页登录后再次运行同一命令即可自动继续。
 
 ## 基础参数
 
 | 参数 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `keyword` | string | 无 | 商品名称或品牌关键词，最长 300 个字符 |
+| `catIds` | integer，可重复 | 无 | Temu 类目 ID；多个 ID 使用多个同名参数，匹配其中任一类目 |
 | `regionId` | integer | `211` | Temu 站点地区 ID；国家与 ID 对照见 [Temu 站点 regionId 映射](temu-region-map.md) |
 | `page` | integer | `1` | 页码 |
 | `size` | integer | `20` | 每页数量，最大 200 |
 | `sort` | string | 无 | 排序字段，取值见下方“排序字段” |
 | `order` | string | `desc` | `asc` 或 `desc` |
+
+## 关键词与类目策略
+
+- 一般只使用 `keyword` 或 `catIds` 之一，不要默认混合。两者同时使用时必须同时满足关键词和类目条件，返回结果通常会明显减少。
+- 已有可信的一级或二级类目 ID 时优先使用 `catIds`，用于检索较宽的品类范围。
+- 对三级及更深的细分类目，优先将用户意图转换为简洁的 `keyword`，避免类目过细导致样本太少。
+- 用户明确要求在某类目中搜索特定商品时，可以同时传 `catIds` 和 `keyword`，但要在数据口径中说明这是交叉筛选。
+- 类目 ID 必须来自用户输入或已开放的类目搜索接口。类目搜索能力尚未开放时，不得猜测类目 ID；没有可信 ID 就使用关键词。
+- 多个 `catIds` 之间是“匹配任一类目”的关系。脚本使用重复参数，例如 `--param "catIds=123" --param "catIds=456"`。
 
 关键词统一使用接口内置的模糊搜索。即使同时指定排序字段，关键词仍然作为结果筛选条件生效。
 
@@ -113,6 +134,7 @@ Python 脚本原样保留服务端响应，不新增或改写商品链接。本�
 ## 校验与失败处理
 
 - 请求前记录站点、页码、页大小、排序和筛选条件。
+- 退出码 `2` 且 stdout 包含 `authRequired: true` 时不是查询失败。只向用户展示可点击的 `loginUrl`，完成登录后原样重跑命令。
 - `code != 0`、HTTP 非 2xx、响应不是 JSON 或缺少 `data` 时，将本次查询视为失败。
 - `notice` 由 OpenAPI 服务端控制，Python 和 Skill 不得写死或补全文案。
 - 当前接口使用页码分页。请求多页时逐页累计，明确已读取的页数和条数；没有完成全部分页时不得声称结果为全量。

@@ -6,13 +6,15 @@ import json
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+
+from geekbi_auth import LoginRequired, authenticated_json_request
 
 
 DEFAULT_BASE_URL = "https://openapi.geekbi.com"
 ENDPOINT = "/api/v1/temu/goods/ai-search"
 BASE_PARAMS = {
     "keyword",
+    "catIds",
     "regionId",
     "page",
     "size",
@@ -73,12 +75,6 @@ def build_url(base_url, params):
     return f"{url}?{query}" if query else url
 
 
-def request_json(url, timeout):
-    request = Request(url, headers={"Accept": "application/json"})
-    with urlopen(request, timeout=timeout) as response:
-        return json.load(response)
-
-
 def validate_response(payload):
     if not isinstance(payload, dict):
         raise ValueError("接口响应必须是 JSON 对象")
@@ -108,8 +104,15 @@ def main():
 
     try:
         params = parse_params(args.param)
-        payload = request_json(build_url(args.base_url, params), args.timeout)
+        payload = authenticated_json_request(
+            build_url(args.base_url, params),
+            args.base_url,
+            args.timeout,
+        )
         validate_response(payload)
+    except LoginRequired as error:
+        print(json.dumps(error.public_payload(), ensure_ascii=False, indent=2))
+        return 2
     except (ValueError, HTTPError, URLError, TimeoutError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 1
