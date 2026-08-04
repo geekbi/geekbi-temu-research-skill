@@ -39,10 +39,10 @@
 
 ## 安装
 
-请直接将下面这段话发送给支持 Skills 的 AI 助手：
+请直接将下面这段话发送给支持 Skill 的 AI 助手：
 
 ```text
-请安装这个Skills: https://github.com/geekbi/geekbi-temu-research-skill
+请安装这个Skill: https://github.com/geekbi/geekbi-temu-research-skill
 ```
 
 ## 更新
