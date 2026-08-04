@@ -12,24 +12,33 @@ from urllib.request import Request, urlopen
 
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 1
-SKILL_VERSION = "1.4.0"
+SKILL_VERSION = "1.5.0"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 
 
-class LoginRequired(Exception):
-    def __init__(self, message, login_url, expires_in=0, pending=False):
+class ActionRequired(Exception):
+    def __init__(
+        self,
+        message,
+        jump_url,
+        action="ACTION_REQUIRED",
+        expires_in=0,
+        pending=False,
+    ):
         super().__init__(message)
         self.message = message
-        self.login_url = login_url
+        self.jump_url = jump_url
+        self.action = action
         self.expires_in = expires_in
         self.pending = pending
 
     def public_payload(self):
         return {
-            "authRequired": True,
-            "authPending": self.pending,
-            "message": self.message,
-            "loginUrl": self.login_url,
+            "actionRequired": True,
+            "actionPending": self.pending,
+            "action": self.action,
+            "msg": self.message,
+            "jumpUrl": self.jump_url,
             "expiresIn": self.expires_in,
         }
 
@@ -113,6 +122,19 @@ def response_message(payload, fallback):
     return fallback
 
 
+def _raise_action_if_needed(payload):
+    data = payload.get("data", {}) if isinstance(payload, dict) else {}
+    jump_url = data.get("jumpUrl") if isinstance(data, dict) else None
+    if not isinstance(jump_url, str) or not jump_url:
+        return
+    raise ActionRequired(
+        response_message(payload, "请完成页面操作后继续"),
+        jump_url,
+        action=data.get("error") or "ACTION_REQUIRED",
+        expires_in=int(data.get("expiresIn", 0)),
+    )
+
+
 def _api_headers(content_type=None):
     headers = {
         "Accept": "application/json",
@@ -170,10 +192,11 @@ def complete_pending_login(base_url, timeout):
         error_code = data.get("error") if isinstance(data, dict) else None
         if error.code == 202 or error_code == "AUTHORIZATION_PENDING":
             _save_state(payload)
-            raise LoginRequired(
+            raise ActionRequired(
                 "等待用户完成网页登录。完成后请再次调用原查询。",
-                pending.get("loginUrl", ""),
-                max(0, pending.get("expiresAt", now) - now),
+                pending.get("jumpUrl", ""),
+                action="AUTH_REQUIRED",
+                expires_in=max(0, pending.get("expiresAt", now) - now),
                 pending=True,
             ) from error
         if error.code in (400, 410) or error_code in ("INVALID_DEVICE_CODE", "AUTHORIZATION_EXPIRED"):
@@ -188,10 +211,11 @@ def complete_pending_login(base_url, timeout):
     response_data = response.get("data", {}) if isinstance(response, dict) else {}
     if isinstance(response_data, dict) and response_data.get("error") == "AUTHORIZATION_PENDING":
         _save_state(payload)
-        raise LoginRequired(
+        raise ActionRequired(
             "等待用户完成网页登录。完成后请再次调用原查询。",
-            pending.get("loginUrl", ""),
-            max(0, pending.get("expiresAt", now) - now),
+            pending.get("jumpUrl", ""),
+            action="AUTH_REQUIRED",
+            expires_in=max(0, pending.get("expiresAt", now) - now),
             pending=True,
         )
     if response.get("code") != 0 or not isinstance(response.get("data"), dict):
@@ -222,11 +246,11 @@ def _authorization_header(base_url):
 def _save_challenge(base_url, response_payload):
     data = response_payload.get("data", {})
     device_code = data.get("deviceCode")
-    login_url = data.get("loginUrl")
+    jump_url = data.get("jumpUrl")
     if not isinstance(device_code, str) or not device_code:
         raise ValueError("登录响应缺少 deviceCode")
-    if not isinstance(login_url, str) or not login_url:
-        raise ValueError("登录响应缺少 loginUrl")
+    if not isinstance(jump_url, str) or not jump_url:
+        raise ValueError("登录响应缺少 jumpUrl")
     expires_in = int(data.get("expiresIn", 0))
     payload = _load_state()
     server = _server_state(payload, base_url)
@@ -234,11 +258,16 @@ def _save_challenge(base_url, response_payload):
     server.pop("accessTokenExpiresAt", None)
     server["pending"] = {
         "deviceCode": device_code,
-        "loginUrl": login_url,
+        "jumpUrl": jump_url,
         "expiresAt": int(time.time()) + expires_in,
     }
     _save_state(payload)
-    raise LoginRequired(response_payload.get("msg", "需要登录后继续"), login_url, expires_in)
+    raise ActionRequired(
+        response_payload.get("msg", "需要登录后继续"),
+        jump_url,
+        action="AUTH_REQUIRED",
+        expires_in=expires_in,
+    )
 
 
 def authenticated_json_request(url, base_url, timeout):
@@ -250,12 +279,18 @@ def authenticated_json_request(url, base_url, timeout):
     request = Request(url, headers=headers)
     try:
         with urlopen(request, timeout=timeout) as response:
-            return _read_json_response(response)
+            response_payload = _read_json_response(response)
+            _raise_action_if_needed(response_payload)
+            return response_payload
     except HTTPError as error:
         error_payload = _read_http_error(error)
         data = error_payload.get("data", {}) if isinstance(error_payload, dict) else {}
         if error.code == 401 and isinstance(data, dict) and data.get("error") == "AUTH_REQUIRED":
             _save_challenge(base_url, error_payload)
+        try:
+            _raise_action_if_needed(error_payload)
+        except ActionRequired as action:
+            raise action from error
         message = response_message(error_payload, None)
         if message:
             raise ValueError(message) from error

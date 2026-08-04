@@ -34,6 +34,32 @@ class AuthFlowHandler(BaseHTTPRequestHandler):
         if "keyword=force-error" in self.path:
             self._json(400, {"code": 40001, "msg": "查询条件不合法"})
             return
+        if "keyword=force-success-action" in self.path:
+            self._json(
+                200,
+                {
+                    "code": 40201,
+                    "msg": "请开通服务后继续",
+                    "data": {
+                        "error": "SUBSCRIPTION_REQUIRED",
+                        "jumpUrl": f"http://127.0.0.1:{self.server.server_port}/account/subscribe",
+                    },
+                },
+            )
+            return
+        if "keyword=force-action" in self.path:
+            self._json(
+                402,
+                {
+                    "code": 40201,
+                    "msg": "余额不足，请充值后继续",
+                    "data": {
+                        "error": "PAYMENT_REQUIRED",
+                        "jumpUrl": f"http://127.0.0.1:{self.server.server_port}/account/recharge",
+                    },
+                },
+            )
+            return
         if self.headers.get("token") == "Bearer access-token":
             self._json(
                 200,
@@ -51,7 +77,7 @@ class AuthFlowHandler(BaseHTTPRequestHandler):
                 "msg": "需要登录后继续",
                 "data": {
                     "error": "AUTH_REQUIRED",
-                    "loginUrl": f"http://127.0.0.1:{self.server.server_port}/agent/auth/login?loginCode=login-code",
+                    "jumpUrl": f"http://127.0.0.1:{self.server.server_port}/agent/auth/login?loginCode=login-code",
                     "deviceCode": "device-code",
                     "requiredScopes": ["temu.goods.read"],
                     "expiresIn": 600,
@@ -144,13 +170,14 @@ class AuthFlowTest(unittest.TestCase):
     def test_login_pending_then_exchange_and_retry_original_request(self):
         first = self.run_search()
         self.assertEqual(2, first.returncode)
-        self.assertTrue(json.loads(first.stdout)["authRequired"])
+        self.assertTrue(json.loads(first.stdout)["actionRequired"])
+        self.assertEqual("AUTH_REQUIRED", json.loads(first.stdout)["action"])
         self.assertNotIn("device-code", first.stdout)
         self.assertNotIn("access-token", first.stdout)
 
         second = self.run_search()
         self.assertEqual(2, second.returncode)
-        self.assertTrue(json.loads(second.stdout)["authPending"])
+        self.assertTrue(json.loads(second.stdout)["actionPending"])
 
         AuthFlowHandler.approved = True
         third = self.run_search()
@@ -189,6 +216,55 @@ class AuthFlowTest(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertEqual("查询条件不合法", json.loads(result.stderr)["msg"])
         self.assertEqual(SKILL_VERSION, AuthFlowHandler.requests[-1][3])
+
+    def test_generic_jump_action_should_surface_server_msg_and_url(self):
+        env = os.environ.copy()
+        env["GEEKBI_AUTH_FILE"] = str(self.auth_file)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SEARCH_SCRIPT),
+                "--base-url",
+                self.base_url,
+                "--param",
+                "keyword=force-action",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        payload = json.loads(result.stdout)
+        self.assertEqual(2, result.returncode)
+        self.assertTrue(payload["actionRequired"])
+        self.assertEqual("PAYMENT_REQUIRED", payload["action"])
+        self.assertEqual("余额不足，请充值后继续", payload["msg"])
+        self.assertEqual(f"{self.base_url}/account/recharge", payload["jumpUrl"])
+
+    def test_success_http_status_with_jump_action_should_pause_query(self):
+        env = os.environ.copy()
+        env["GEEKBI_AUTH_FILE"] = str(self.auth_file)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SEARCH_SCRIPT),
+                "--base-url",
+                self.base_url,
+                "--param",
+                "keyword=force-success-action",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        payload = json.loads(result.stdout)
+        self.assertEqual(2, result.returncode)
+        self.assertEqual("SUBSCRIPTION_REQUIRED", payload["action"])
+        self.assertEqual("请开通服务后继续", payload["msg"])
+        self.assertEqual(f"{self.base_url}/account/subscribe", payload["jumpUrl"])
 
 
 if __name__ == "__main__":

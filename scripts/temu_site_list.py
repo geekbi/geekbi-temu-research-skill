@@ -6,7 +6,7 @@ import json
 import sys
 from urllib.error import HTTPError, URLError
 
-from geekbi_auth import LoginRequired, authenticated_json_request, response_message
+from geekbi_auth import ActionRequired, authenticated_json_request, response_message
 
 
 DEFAULT_BASE_URL = "https://openapi.geekbi.com"
@@ -89,7 +89,7 @@ def main():
             args.timeout,
         )
         matches = resolve_site(validate_response(payload), args.country)
-    except LoginRequired as error:
+    except ActionRequired as error:
         print(json.dumps(error.public_payload(), ensure_ascii=False, indent=2))
         return 2
     except (ValueError, HTTPError, URLError, TimeoutError) as error:

@@ -153,7 +153,7 @@ python3 scripts/temu_shop_search.py \
 
 ## 失败处理
 
-- 退出码 `2` 且 stdout 包含 `authRequired: true` 时，按登录流程处理，不把它解释为无数据。
+- 退出码 `2` 且 stdout 包含 `actionRequired: true` 时，按登录与外部操作流程展示 `msg` 和可点击的 `jumpUrl`，不把它解释为无数据。
 - 退出码 `1` 时读取 stderr 一级 `msg`，面向用户只提示该中文文案。
 - `code != 0`、HTTP 非 2xx、响应不是 JSON 或缺少 `data` 时，本次查询失败。
 - 请求多页时逐页累计并记录实际读取页数；未完成全部分页时不得声称结果为全量。

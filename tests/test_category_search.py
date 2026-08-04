@@ -68,7 +68,7 @@ class CategorySearchHandler(BaseHTTPRequestHandler):
                 "msg": "需要登录后继续",
                 "data": {
                     "error": "AUTH_REQUIRED",
-                    "loginUrl": f"http://127.0.0.1:{self.server.server_port}/agent/auth/login?loginCode=login-code",
+                    "jumpUrl": f"http://127.0.0.1:{self.server.server_port}/agent/auth/login?loginCode=login-code",
                     "deviceCode": "device-code",
                     "requiredScopes": ["temu.categories.read"],
                     "expiresIn": 600,
@@ -171,12 +171,12 @@ class CategorySearchTest(unittest.TestCase):
         )
         first = self.run_search(*query)
         self.assertEqual(2, first.returncode)
-        self.assertTrue(json.loads(first.stdout)["authRequired"])
+        self.assertTrue(json.loads(first.stdout)["actionRequired"])
         self.assertNotIn("device-code", first.stdout)
 
         second = self.run_search(*query)
         self.assertEqual(2, second.returncode)
-        self.assertTrue(json.loads(second.stdout)["authPending"])
+        self.assertTrue(json.loads(second.stdout)["actionPending"])
 
         CategorySearchHandler.approved = True
         third = self.run_search(*query)
@@ -220,7 +220,7 @@ class CategorySearchTest(unittest.TestCase):
         result = self.run_search("parentCatId=0", "catLevel=1")
 
         self.assertEqual(2, result.returncode)
-        self.assertTrue(json.loads(result.stdout)["authRequired"])
+        self.assertTrue(json.loads(result.stdout)["actionRequired"])
 
     def test_category_level_above_four_should_fail_before_request(self):
         result = self.run_search("catLevel=5")

@@ -135,6 +135,6 @@ python3 scripts/temu_review_search.py \
 ## 无数据与失败处理
 
 - 成功响应中 `data.total = 0` 且 `data.list = []` 表示当前条件没有已收录评论。先核对商品 ID、站点、SKU、评分和时间范围；仍为空时明确说明暂未收录，不继续生成评论结论。
-- 退出码 `2` 且 stdout 包含 `authRequired: true` 时按登录流程处理，不把它解释为无评论。
+- 退出码 `2` 且 stdout 包含 `actionRequired: true` 时，按登录与外部操作流程展示 `msg` 和可点击的 `jumpUrl`，不把它解释为无评论。
 - 退出码 `1` 时读取 stderr 一级 `msg`，面向用户只提示该中文文案。
 - 请求多页时逐页累计并记录实际读取页数；未完成全部分页时不得声称结果为全量。
