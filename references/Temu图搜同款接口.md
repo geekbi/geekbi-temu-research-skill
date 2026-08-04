@@ -57,7 +57,7 @@ python3 scripts/temu_image_search.py \
 
 - `data.total` 是图片候选与全部商品筛选条件交集后的命中数。
 - 图片视觉候选最多为相关度最高的 100 个；`data.total` 不是 Temu 全平台全部同款数量。
-- `data.list` 使用商品搜索的完整商品字段。
+- `data.list` 与 Temu 商品搜索返回的 `data.list` 使用完全相同的结构和完整字段。
 - 服务端为每个商品返回 `linkUrl`，指向极鲸云 Temu 商品详情页。对用户展示时必须将商品标题写成 `[商品标题](<linkUrl>)`。
 
 ## 失败处理
