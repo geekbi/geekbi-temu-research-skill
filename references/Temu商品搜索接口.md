@@ -157,7 +157,7 @@ python3 scripts/temu_goods_search.py \
 - `data.total` 是当前条件下的命中总数。
 - `data.list` 是当前页商品列表，核心字段包括商品 ID、店铺 ID、标题、图片、类目、价格、供货价、销量、销售额、增长率、评分、评论数、库存、状态、托管模式和时间字段。
 - 服务端会为每个商品返回 `linkUrl`，指向该商品在极鲸云的 Temu 商品详情页。
-- 对用户展示商品时，将服务端返回的 `linkUrl` 输出为可点击的 Markdown 链接，例如 `[查看 Temu 详情](<linkUrl>)`。Python 和 Skill 不得根据商品 ID 或站点 ID 自行拼接、猜测或补全链接。
+- 对用户展示商品时，将商品标题本身写成可点击的 Markdown 链接，例如 `[商品标题](<linkUrl>)`。列表、表格、排名和候选清单中的商品标题均使用此格式；不得根据商品 ID 或站点 ID 自行拼接、猜测或补全链接。
 - 评论分析使用 `reviewNum`。
 - 商品标识包括 `isAd`、`isPresale`、`isCustom`；同款数（跟卖数）使用 `similarNum`。
 - 库存使用 `quantity`；值为 `0` 时遵守上方“库存口径”，按暂未统计到处理并向用户备注。
