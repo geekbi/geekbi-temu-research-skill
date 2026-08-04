@@ -15,7 +15,7 @@ ENDPOINT = "/api/v1/temu/goods/ai-search"
 BASE_PARAMS = {
     "keyword",
     "catIds",
-    "regionId",
+    "siteId",
     "page",
     "size",
     "sort",
@@ -65,6 +65,13 @@ def parse_params(raw_params):
             raise ValueError(f"参数名不能为空: {raw_param}")
         if not is_allowed_param(key):
             raise ValueError(f"当前商品搜索 Skill 不支持参数: {key}")
+        if key == "siteId":
+            try:
+                site_id = int(value)
+            except ValueError as error:
+                raise ValueError("站点 ID 必须是整数") from error
+            if site_id < 1:
+                raise ValueError("站点 ID 必须大于等于 1")
         params.append((key, value))
     return params
 

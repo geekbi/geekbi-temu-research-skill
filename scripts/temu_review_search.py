@@ -15,7 +15,7 @@ DEFAULT_BASE_URL = "https://openapi.geekbi.com"
 ENDPOINT = "/api/v1/temu/review/ai-search"
 ALLOWED_PARAMS = {
     "goodsId",
-    "regionId",
+    "siteId",
     "skuId",
     "scoreMin",
     "scoreMax",
@@ -71,8 +71,8 @@ def parse_params(raw_params):
         raise ValueError("商品 ID不能超过 100 个字符")
     if "skuId" in values and len(values["skuId"]) > 100:
         raise ValueError("SKU ID不能超过 100 个字符")
-    if "regionId" in values:
-        parse_int("站点 ID", values["regionId"], minimum=1)
+    if "siteId" in values:
+        parse_int("站点 ID", values["siteId"], minimum=1)
 
     score_min = parse_int("最低评分", values["scoreMin"], 1, 5) if "scoreMin" in values else None
     score_max = parse_int("最高评分", values["scoreMax"], 1, 5) if "scoreMax" in values else None

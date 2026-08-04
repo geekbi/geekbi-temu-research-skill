@@ -19,7 +19,7 @@
 ```bash
 python3 scripts/temu_goods_search.py \
   --param "keyword=连衣裙" \
-  --param "regionId=211" \
+  --param "siteId=48" \
   --param "size=20" \
   --param "sort=monthSold" \
   --param "order=desc"
@@ -30,7 +30,7 @@ python3 scripts/temu_goods_search.py \
 ```bash
 python3 scripts/temu_goods_search.py \
   --param "catIds=一级或二级类目ID" \
-  --param "regionId=211" \
+  --param "siteId=48" \
   --param "size=20" \
   --param "sort=monthSold" \
   --param "order=desc"
@@ -44,7 +44,7 @@ python3 scripts/temu_goods_search.py \
 | --- | --- | --- | --- |
 | `keyword` | string | 无 | 商品名称或品牌关键词，最长 300 个字符 |
 | `catIds` | integer，可重复 | 无 | Temu 类目 ID；多个 ID 使用多个同名参数，匹配其中任一类目 |
-| `regionId` | integer | `211` | Temu 站点地区 ID；美国站直接使用默认值，其他国家或地区先用 `scripts/temu_site_list.py` 实时解析 |
+| `siteId` | integer | `48` | 极鲸云站点 ID；美国站直接使用默认值，其他国家或地区先用 `scripts/temu_site_list.py` 实时解析 |
 | `page` | integer | `1` | 页码 |
 | `size` | integer | `20` | 每页数量，最大 200 |
 | `sort` | string | 无 | 排序字段，取值见下方“排序字段” |
@@ -65,7 +65,7 @@ python3 scripts/temu_goods_search.py \
 
 ## 站点解析
 
-- 未指定站点或指定美国站时，直接使用默认站点 ID `211`，不额外查询站点列表。
+- 未指定站点或指定美国站时，直接使用默认站点 ID `48`，不额外查询站点列表。
 - 用户指定其他国家或地区时，运行 `python3 scripts/temu_site_list.py --country "国家或地区名"`，将唯一精确匹配的站点 ID 传给商品搜索。
 - 脚本实时匹配服务端返回的中文名或英文名，不使用本地静态站点表，不按语言、币种或相似名称猜测。
 - 无匹配时请用户确认国家或地区名；多个匹配时列出中文站点名请用户澄清，不自行选择。

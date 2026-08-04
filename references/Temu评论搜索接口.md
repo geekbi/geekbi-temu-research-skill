@@ -30,7 +30,7 @@ python3 scripts/temu_review_search.py \
 | 参数 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `goodsId` | string | 必填 | Temu 商品 ID，最长 100 个字符 |
-| `regionId` | integer | 无 | 可选站点 ID；通常不传，只有明确限定站点时使用 |
+| `siteId` | integer | `48` | 极鲸云站点 ID；默认美国站，其他国家或地区先实时解析站点 |
 | `skuId` | string | 无 | 可选 SKU ID，用于限定商品规格，最长 100 个字符 |
 | `scoreMin` | integer | 无 | 最低评分，1 至 5 |
 | `scoreMax` | integer | 无 | 最高评分，1 至 5 |
@@ -88,7 +88,7 @@ python3 scripts/temu_review_search.py \
     "list": [
       {
         "id": "document-id",
-        "regionId": 211,
+        "siteId": 48,
         "reviewId": "review-id",
         "comment": "The material is better than expected.",
         "score": 5,
@@ -114,7 +114,7 @@ python3 scripts/temu_review_search.py \
 | 字段 | 中文含义 | 分析用途 |
 | --- | --- | --- |
 | `id` | 记录 ID | 区分极鲸云中的数据记录 |
-| `regionId` | 站点 ID | 区分评论所属 Temu 站点 |
+| `siteId` | 站点 ID | 区分评论所属 Temu 站点，并与商品详情链接保持一致 |
 | `reviewId` | 评论 ID | 评论去重与明细追踪 |
 | `comment` | 评论内容 | 痛点、卖点、场景和情绪分析 |
 | `score` | 评分 | 1 至 5 星评价结构 |

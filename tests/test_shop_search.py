@@ -43,7 +43,7 @@ class ShopSearchHandler(BaseHTTPRequestHandler):
                         "total": 1,
                         "list": [
                             {
-                                "regionId": 211,
+                                "siteId": 48,
                                 "mallId": "6344184692959",
                                 "mallName": "测试店铺",
                                 "monthSold": 850,
@@ -155,7 +155,7 @@ class ShopSearchTest(unittest.TestCase):
 
     def test_login_pending_then_exchange_and_retry_shop_search(self):
         query = (
-            "regionId=211",
+            "siteId=48",
             "monthSoldMin=100",
             "monthSoldRateMin=0.2",
             "daySellthroughRateMin=20",

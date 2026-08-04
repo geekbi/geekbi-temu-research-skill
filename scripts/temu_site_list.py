@@ -48,18 +48,18 @@ def resolve_site(sites, country):
         }
         if normalized_site_names.intersection({"all", "all sites", "全部"}):
             continue
-        region_id = site.get("regionId")
-        if isinstance(region_id, bool) or not isinstance(region_id, int):
+        site_id = site.get("siteId")
+        if isinstance(site_id, bool) or not isinstance(site_id, int):
             continue
         if target not in normalized_site_names:
             continue
-        key = (region_id, site.get("name"), site.get("cnName"))
+        key = (site_id, site.get("name"), site.get("cnName"))
         if key in seen:
             continue
         seen.add(key)
         matches.append(
             {
-                "regionId": region_id,
+                "siteId": site_id,
                 "name": site.get("name"),
                 "cnName": site.get("cnName"),
                 "currency": site.get("currency"),

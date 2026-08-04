@@ -33,31 +33,31 @@ class SiteListHandler(BaseHTTPRequestHandler):
                 "code": 0,
                 "data": [
                     {
-                        "regionId": 211,
+                        "siteId": 1,
                         "name": "All",
                         "cnName": "全部站点",
                         "currency": "USD",
                     },
                     {
-                        "regionId": 211,
+                        "siteId": 48,
                         "name": "United States",
                         "cnName": "美国",
                         "currency": "USD",
                     },
                     {
-                        "regionId": 76,
+                        "siteId": 49,
                         "name": "Germany",
                         "cnName": "德国",
                         "currency": "EUR",
                     },
                     {
-                        "regionId": 301,
+                        "siteId": 301,
                         "name": "Congo A",
                         "cnName": "刚果",
                         "currency": "AAA",
                     },
                     {
-                        "regionId": 302,
+                        "siteId": 302,
                         "name": "Congo B",
                         "cnName": "刚果",
                         "currency": "BBB",
@@ -120,7 +120,7 @@ class SiteListTest(unittest.TestCase):
         self.assertEqual(
             [
                 {
-                    "regionId": 76,
+                    "siteId": 49,
                     "name": "Germany",
                     "cnName": "德国",
                     "currency": "EUR",
@@ -138,7 +138,7 @@ class SiteListTest(unittest.TestCase):
         result = self.run_site_list("gErMaNy")
 
         self.assertEqual(0, result.returncode)
-        self.assertEqual(76, json.loads(result.stdout)["data"]["matches"][0]["regionId"])
+        self.assertEqual(49, json.loads(result.stdout)["data"]["matches"][0]["siteId"])
 
     def test_should_keep_ambiguous_exact_matches_for_user_clarification(self):
         result = self.run_site_list("刚果")

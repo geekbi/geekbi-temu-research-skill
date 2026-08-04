@@ -15,7 +15,7 @@ ENDPOINT = "/api/v1/temu/mall/ai-search"
 BASE_PARAMS = {
     "keyword",
     "catIds",
-    "regionId",
+    "siteId",
     "page",
     "size",
     "sort",
@@ -155,6 +155,8 @@ def parse_params(raw_params):
         parse_positive_int("page", single_values["page"])
     if "size" in single_values:
         parse_positive_int("size", single_values["size"], maximum=200)
+    if "siteId" in single_values:
+        parse_positive_int("站点 ID", single_values["siteId"])
     if "keyword" in single_values and len(single_values["keyword"]) > 300:
         raise ValueError("keyword 不能超过 300 个字符")
     for key, value in single_values.items():

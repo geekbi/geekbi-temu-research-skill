@@ -47,7 +47,7 @@ class ReviewSearchHandler(BaseHTTPRequestHandler):
                         "list": [
                             {
                                 "id": "document-id",
-                                "regionId": 211,
+                                "siteId": 48,
                                 "reviewId": "review-id",
                                 "comment": "The material is better than expected.",
                                 "score": 3,
@@ -166,7 +166,7 @@ class ReviewSearchTest(unittest.TestCase):
     def test_login_pending_then_exchange_and_retry_review_search(self):
         query = (
             "goodsId=601099512345678",
-            "regionId=211",
+            "siteId=48",
             "scoreMax=3",
             "helpfulMin=1",
             "commentTimeMin=2026-01-01T00:00:00+08:00",
@@ -192,7 +192,7 @@ class ReviewSearchTest(unittest.TestCase):
         self.assertEqual(
             {
                 "id",
-                "regionId",
+                "siteId",
                 "reviewId",
                 "comment",
                 "score",

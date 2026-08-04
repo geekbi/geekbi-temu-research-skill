@@ -43,7 +43,7 @@ class KeywordSearchHandler(BaseHTTPRequestHandler):
                         "total": 1,
                         "list": [
                             {
-                                "regionId": 211,
+                                "siteId": 48,
                                 "keyword": "summer dress",
                                 "cnKeyword": "夏季连衣裙",
                                 "totalSold": 56000,
@@ -159,7 +159,7 @@ class KeywordSearchTest(unittest.TestCase):
 
     def test_login_pending_then_exchange_and_retry_keyword_search(self):
         query = (
-            "regionId=211",
+            "siteId=48",
             "catIds=10001",
             "catIds=20002",
             "monthSoldRateMin=0.2",

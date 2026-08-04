@@ -18,7 +18,7 @@
 ```bash
 python3 scripts/temu_keyword_search.py \
   --param "keyword=summer dress" \
-  --param "regionId=211" \
+  --param "siteId=48" \
   --param "size=20" \
   --param "sort=totalSold" \
   --param "order=desc"
@@ -42,7 +42,7 @@ python3 scripts/temu_keyword_search.py \
 | --- | --- | --- | --- |
 | `keyword` | string | 无 | 同时匹配英文关键词和中文关键词，最长 300 个字符 |
 | `catIds` | integer，可重复 | 无 | Temu 类目 ID，多个值匹配其中任一类目 |
-| `regionId` | integer | `211` | Temu 站点地区 ID；美国站直接使用默认值，其他国家或地区先实时解析站点 |
+| `siteId` | integer | `48` | 极鲸云站点 ID；美国站直接使用默认值，其他国家或地区先实时解析站点 |
 | `page` | integer | `1` | 页码，从 1 开始 |
 | `size` | integer | `20` | 每页数量，最大 200 |
 | `sort` | string | 无 | 排序字段，取值见下方 |
@@ -50,7 +50,7 @@ python3 scripts/temu_keyword_search.py \
 
 ## 站点与类目 ID
 
-- 未指定站点或指定美国站时，直接使用美国站 ID `211`，不额外查询站点列表。
+- 未指定站点或指定美国站时，直接使用美国站 ID `48`，不额外查询站点列表。
 - 用户指定其他国家或地区时，运行 `python3 scripts/temu_site_list.py --country "国家或地区名"`，只使用唯一精确匹配的站点 ID。
 - 不使用本地静态站点表，不按语言、币种或相似名称猜测。无匹配或多个匹配时请用户确认。
 - 关键词搜索与商品、店铺和类目搜索共用同一套类目 ID。不根据类目名称猜测 ID；需要品类词时先使用“Temu类目搜索”。

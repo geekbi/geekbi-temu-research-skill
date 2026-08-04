@@ -159,7 +159,7 @@ class AuthFlowTest(unittest.TestCase):
                 "--base-url",
                 self.base_url,
                 "--param",
-                "regionId=211",
+                "siteId=48",
             ],
             env=env,
             capture_output=True,

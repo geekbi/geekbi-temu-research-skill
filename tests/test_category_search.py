@@ -43,7 +43,7 @@ class CategorySearchHandler(BaseHTTPRequestHandler):
                         "total": 1,
                         "list": [
                             {
-                                "regionId": 211,
+                                "siteId": 48,
                                 "catId": 20002,
                                 "catName": "女装",
                                 "catLevel": 2,
@@ -161,7 +161,7 @@ class CategorySearchTest(unittest.TestCase):
 
     def test_login_pending_then_exchange_and_retry_category_search(self):
         query = (
-            "regionId=211",
+            "siteId=48",
             "catLevel=2",
             "parentCatId=10001",
             "monthSoldRateMin=0.2",

@@ -14,7 +14,7 @@ DEFAULT_BASE_URL = "https://openapi.geekbi.com"
 ENDPOINT = "/api/v1/temu/category/ai-search"
 BASE_PARAMS = {
     "keyword",
-    "regionId",
+    "siteId",
     "catLevel",
     "parentCatId",
     "page",
@@ -58,7 +58,7 @@ RANGE_PARAMS = {
 }
 SORT_FIELDS = RANGE_PARAMS | {"catLevel", "createTime", "updateTime"}
 INTEGER_PARAMS = {
-    "regionId",
+    "siteId",
     "catLevel",
     "parentCatId",
     "page",
@@ -121,7 +121,7 @@ def parse_params(raw_params):
         raise ValueError("类目关键词不能超过 300 个字符")
 
     integer_labels = {
-        "regionId": "站点 ID",
+        "siteId": "站点 ID",
         "catLevel": "类目层级",
         "parentCatId": "父类目 ID",
         "page": "页码",
