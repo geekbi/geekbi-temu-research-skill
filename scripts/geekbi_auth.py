@@ -387,13 +387,28 @@ def _save_challenge(base_url, response_payload):
     )
 
 
-def authenticated_json_request(url, base_url, timeout):
+def authenticated_json_request(
+    url,
+    base_url,
+    timeout,
+    *,
+    method="GET",
+    body=None,
+    headers=None,
+):
     complete_pending_login(base_url, timeout)
-    headers = _api_headers()
+    request_headers = _api_headers()
+    if headers:
+        request_headers.update(headers)
     authorization = _authorization_header(base_url)
     if authorization:
-        headers["token"] = authorization
-    request = Request(url, headers=headers)
+        request_headers["token"] = authorization
+    request = Request(
+        url,
+        data=body,
+        headers=request_headers,
+        method=method,
+    )
     try:
         with urlopen(request, timeout=timeout) as response:
             response_payload = _read_json_response(response)
