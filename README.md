@@ -43,6 +43,8 @@
 
 ```text
 请安装这个Skills: https://github.com/geekbi/geekbi-temu-research-skill
+```
+
 ## 更新
 
 需要更新时，将下面这段话发送给 AI 助手：
