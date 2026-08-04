@@ -96,7 +96,7 @@ python3 scripts/temu_category_search.py \
 | 类目层级 | `catLevel` |
 | 数据创建/更新时间 | `createTime`、`updateTime` |
 
-`order` 仅使用 `asc` 或 `desc`，不要传前端使用的 `ascend`、`descend`。
+`order` 使用 `asc` 或 `desc`。
 
 ## 成功响应
 
@@ -114,7 +114,7 @@ python3 scripts/temu_category_search.py \
 - 基础字段包括站点 ID、类目 ID、类目名称、缩略图、层级、父类目 ID、是否叶子类目、Temu 前台 ID 和数据时间。
 - `parentCatItems` 是从一级类目到当前类目的完整路径，用它确认类目归属。
 - 市场指标包括蓝海指数、总销量、平均价格、总销售额、商品数、店铺数、半托管商品/店铺数，以及对应日/周/月指标与增长率。
-- 当前接口不返回类目详情页链接，不得自行拼接或猜测链接。
+- `linkUrl` 指向该类目在极鲸云的 Temu 类目详情页，展示结果时输出为 `[查看 Temu 类目详情](<linkUrl>)`。
 
 ## 失败处理
 

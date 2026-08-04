@@ -66,14 +66,13 @@ python3 scripts/temu_goods_search.py \
 
 关键词统一使用接口内置的模糊搜索。即使同时指定排序字段，关键词仍然作为结果筛选条件生效。
 
-用户要求热销榜、日销排行、新品、蓝海、新店或大卖选品时，先按 [Temu 商品榜单查询预设](Temu商品榜单预设.md) 选择一个主预设，再生成本接口参数。不要传预设中的前端排序值 `ascend`、`descend`，必须转换为 `asc`、`desc`。
+用户要求热销榜、日销排行、新品、蓝海、新店或大卖选品时，先按 [Temu 商品榜单查询预设](Temu商品榜单预设.md) 选择一个主预设，再使用 `asc` 或 `desc` 生成本接口参数。
 
 ## 站点解析
 
 - 未指定站点或指定美国站时，直接使用默认站点 ID `211`，不额外查询站点列表。
 - 用户指定其他国家或地区时，运行 `python3 scripts/temu_site_list.py --country "国家或地区名"`，将唯一精确匹配的站点 ID 传给商品搜索。
 - 脚本实时匹配服务端返回的中文名或英文名，不使用本地静态站点表，不按语言、币种或相似名称猜测。
-- “全部站点”是前端虚拟项，不是可供 Skill 查询的真实站点；不得将它解析成美国站。
 - 无匹配时请用户确认国家或地区名；多个匹配时列出中文站点名请用户澄清，不自行选择。
 
 ## 金额与币种口径
@@ -112,7 +111,7 @@ python3 scripts/temu_goods_search.py \
 | 商品指标 | `quantity`、`goodsScore`、`reviewNum`、`similarNum` |
 | 时间 | `onSaleTime`、`mallOpenTime` |
 
-价格排序使用 `minPrice`，不要传筛选参数名 `price`。未指定 `sort` 时，接口不强制业务排序；需要可比较的调研结果时应同时明确 `sort` 和 `order`。
+价格排序使用 `minPrice`。未指定 `sort` 时，接口不强制业务排序；需要可比较的调研结果时应同时明确 `sort` 和 `order`。
 
 ## 筛选参数
 
@@ -144,7 +143,7 @@ python3 scripts/temu_goods_search.py \
 | 上架时间 | `onSaleTimeMin` | `onSaleTimeMax` |
 | 开店时间 | `mallOpenTimeMin` | `mallOpenTimeMax` |
 
-时间参数使用 ISO 8601 日期时间。接口默认只查询正常状态商品，无需传 `status`。另支持：
+时间参数使用 ISO 8601 日期时间。托管模式使用：
 
 - `hostingMode`：托管模式，`1` 全托管、`2` 半托管。
 
@@ -163,7 +162,7 @@ python3 scripts/temu_goods_search.py \
 - `data.total` 是当前条件下的命中总数。
 - `data.list` 是当前页商品列表，核心字段包括商品 ID、店铺 ID、标题、图片、类目、价格、供货价、销量、销售额、增长率、评分、评论数、库存、状态、托管模式和时间字段。
 - 服务端会为每个商品返回 `linkUrl`，指向该商品在极鲸云的 Temu 商品详情页。
-- 对用户展示商品时，将服务端返回的 `linkUrl` 输出为可点击的 Markdown 链接，例如 `[查看 Temu 详情](<linkUrl>)`。Python 和 Skill 不得根据商品 ID 或站点 ID 自行拼接、猜测或补全链接；服务端未返回时不要生成替代链接。
+- 对用户展示商品时，将服务端返回的 `linkUrl` 输出为可点击的 Markdown 链接，例如 `[查看 Temu 详情](<linkUrl>)`。Python 和 Skill 不得根据商品 ID 或站点 ID 自行拼接、猜测或补全链接。
 - 评论分析使用 `reviewNum`。
 - 商品标识包括 `isAd`、`isPresale`、`isCustom`；同款数（跟卖数）使用 `similarNum`。
 - 库存使用 `quantity`；值为 `0` 时遵守上方“库存口径”，按暂未统计到处理并向用户备注。

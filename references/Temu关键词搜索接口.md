@@ -105,7 +105,7 @@ python3 scripts/temu_keyword_search.py \
 | 日/周/月店铺数增长率 | `dayMallCountRate`、`weekMallCountRate`、`monthMallCountRate` |
 | 数据创建/更新时间 | `createTime`、`updateTime` |
 
-`order` 仅使用 `asc` 或 `desc`，不要传前端使用的 `ascend`、`descend`。
+`order` 使用 `asc` 或 `desc`。
 
 ## 成功响应
 
@@ -123,7 +123,7 @@ python3 scripts/temu_keyword_search.py \
 - 基础字段包括站点 ID、英文关键词、中文关键词、缩略图、市场时间、关联类目和数据时间。
 - 市场指标包括蓝海指数、总销量、平均价格、总销售额、商品数、店铺数、半托管商品/店铺数，以及对应日/周/月指标与增长率。
 - `catItems` 是服务端根据关联类目 ID 补全的类目名称和层级，面向用户展示时优先使用它。
-- 当前接口不返回关键词详情页链接，不得自行拼接或猜测链接。
+- `linkUrl` 指向该关键词在极鲸云的 Temu 关键词详情页，展示结果时输出为 `[查看 Temu 关键词详情](<linkUrl>)`。
 
 ## 失败处理
 
