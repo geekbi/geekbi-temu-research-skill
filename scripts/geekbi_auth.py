@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """极鲸云 Agent 登录状态与 Bearer 请求封装。"""
 
+import hashlib
 import json
 import os
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -12,8 +14,9 @@ from urllib.request import Request, urlopen
 
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 1
-SKILL_VERSION = "1.6.2"
+SKILL_VERSION = "1.6.3"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
+AUTH_FILE_NAME = "agent-auth.json"
 
 
 class ActionRequired(Exception):
@@ -43,12 +46,79 @@ class ActionRequired(Exception):
         }
 
 
-def _state_path():
+def _user_home():
+    try:
+        return Path.home()
+    except (OSError, RuntimeError):
+        return Path(tempfile.gettempdir())
+
+
+def _runtime_state_path():
+    getuid = getattr(os, "getuid", None)
+    if callable(getuid):
+        identity = f"u{getuid()}"
+    else:
+        home_fingerprint = hashlib.sha256(
+            str(_user_home()).encode("utf-8")
+        ).hexdigest()[:12]
+        identity = f"u{home_fingerprint}"
+    return Path(tempfile.gettempdir()) / f"geekbi-agent-auth-{identity}" / AUTH_FILE_NAME
+
+
+def _default_state_path():
+    home = _user_home()
+    if sys.platform == "win32":
+        config_root = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        root = Path(config_root).expanduser() if config_root else home / "AppData" / "Local"
+        return root / "GeekBI" / AUTH_FILE_NAME
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "GeekBI" / AUTH_FILE_NAME
+    config_root = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config")).expanduser()
+    return config_root / "geekbi" / AUTH_FILE_NAME
+
+
+def _legacy_state_path():
+    config_root = Path(
+        os.environ.get("XDG_CONFIG_HOME", _user_home() / ".config")
+    ).expanduser()
+    return config_root / "geekbi" / AUTH_FILE_NAME
+
+
+def _state_candidates():
     configured = os.environ.get("GEEKBI_AUTH_FILE")
     if configured:
-        return Path(configured).expanduser()
-    config_root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return config_root / "geekbi" / "agent-auth.json"
+        return [Path(configured).expanduser()]
+
+    configured_dir = os.environ.get("GEEKBI_AUTH_DIR")
+    if configured_dir:
+        return [Path(configured_dir).expanduser() / AUTH_FILE_NAME]
+
+    candidates = [_default_state_path(), _legacy_state_path(), _runtime_state_path()]
+    unique_candidates = []
+    seen = set()
+    for candidate in candidates:
+        key = os.path.normcase(os.path.abspath(os.fspath(candidate)))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_candidates.append(candidate)
+    return unique_candidates
+
+
+def _existing_state_paths():
+    existing = []
+    for path in _state_candidates():
+        try:
+            if path.is_file():
+                existing.append((path.stat().st_mtime_ns, path))
+        except OSError:
+            continue
+    return [path for _, path in sorted(existing, key=lambda item: item[0], reverse=True)]
+
+
+def _state_path():
+    existing = _existing_state_paths()
+    return existing[0] if existing else _state_candidates()[0]
 
 
 def _empty_state():
@@ -56,25 +126,47 @@ def _empty_state():
 
 
 def _load_state():
-    path = _state_path()
-    if not path.exists():
-        return _empty_state()
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return _empty_state()
-    if payload.get("version") != STATE_VERSION or not isinstance(payload.get("servers"), dict):
-        return _empty_state()
-    return payload
+    for path in _existing_state_paths():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (
+            isinstance(payload, dict)
+            and payload.get("version") == STATE_VERSION
+            and isinstance(payload.get("servers"), dict)
+        ):
+            return payload
+    return _empty_state()
 
 
-def _save_state(payload):
-    path = _state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _restrict_permissions(path, mode):
+    if os.name != "posix":
+        return
+    chmod = getattr(os, "chmod", None)
+    if not callable(chmod):
+        return
     try:
-        path.parent.chmod(0o700)
-    except OSError:
+        chmod(os.fspath(path), mode)
+    except (OSError, AttributeError, NotImplementedError):
         pass
+
+
+def _restrict_open_file(handle, mode):
+    if os.name != "posix":
+        return
+    fchmod = getattr(os, "fchmod", None)
+    if not callable(fchmod):
+        return
+    try:
+        fchmod(handle.fileno(), mode)
+    except (OSError, AttributeError, NotImplementedError):
+        pass
+
+
+def _write_state(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _restrict_permissions(path.parent, 0o700)
     temp_path = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -87,12 +179,37 @@ def _save_state(payload):
             temp_path = Path(handle.name)
             json.dump(payload, handle, ensure_ascii=False)
             handle.flush()
-            os.fchmod(handle.fileno(), 0o600)
+            fsync = getattr(os, "fsync", None)
+            if callable(fsync):
+                try:
+                    fsync(handle.fileno())
+                except (OSError, AttributeError, NotImplementedError):
+                    pass
+            _restrict_open_file(handle, 0o600)
         os.replace(temp_path, path)
-        path.chmod(0o600)
+        _restrict_permissions(path, 0o600)
     finally:
-        if temp_path is not None and temp_path.exists():
-            temp_path.unlink()
+        if temp_path is not None:
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+
+
+def _save_state(payload):
+    preferred = _state_path()
+    candidates = [preferred] + [path for path in _state_candidates() if path != preferred]
+    last_error = None
+    for path in candidates:
+        try:
+            _write_state(path, payload)
+            return
+        except OSError as error:
+            last_error = error
+    raise ValueError(
+        "无法保存登录状态，请确认用户配置目录可写，"
+        "或通过 GEEKBI_AUTH_FILE 指定可写的持久化文件"
+    ) from last_error
 
 
 def _server_key(base_url):
