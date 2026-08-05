@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 2
 SUPPORTED_STATE_VERSIONS = {1, STATE_VERSION}
-SKILL_VERSION = "1.7.1"
+SKILL_VERSION = "1.7.2"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 AUTH_FILE_NAME = "agent-auth.json"
 LOCATOR_FILE_NAME = "auth-store.json"
@@ -245,11 +245,43 @@ def _has_dedicated_mount(path, home):
         return False
 
 
+def _device_mount_root(path):
+    path = _absolute_path(path)
+    try:
+        device = path.stat().st_dev
+    except OSError:
+        return None
+    mount_root = path
+    for parent in path.parents:
+        try:
+            if parent.stat().st_dev != device:
+                break
+        except OSError:
+            break
+        mount_root = parent
+    return mount_root
+
+
 def _is_writable_directory(path):
     try:
         return path.is_dir() and os.access(os.fspath(path), os.W_OK | os.X_OK)
     except OSError:
         return False
+
+
+def _stable_workspace_root():
+    skill_root = _skill_root()
+    home = _user_home()
+    skill_mount = _nearest_mount_point(skill_root) or _device_mount_root(skill_root)
+    home_mount = _nearest_mount_point(home) or _device_mount_root(home)
+    if skill_mount is None or skill_mount == home_mount:
+        return None
+    if not _is_writable_directory(skill_mount):
+        return None
+    try:
+        return _validate_workspace(skill_mount)
+    except ValueError:
+        return None
 
 
 def _project_or_current_root(cwd):
@@ -281,23 +313,32 @@ def _workspace_from_runtime():
     return None
 
 
+def _locator_paths():
+    paths = []
+    stable_root = _stable_workspace_root()
+    if stable_root is not None:
+        paths.append(stable_root / ".geekbi" / LOCATOR_FILE_NAME)
+    paths.append(_platform_state_root() / LOCATOR_FILE_NAME)
+    return _unique_paths(paths)
+
+
 def _locator_path():
-    return _platform_state_root() / LOCATOR_FILE_NAME
+    return _locator_paths()[0]
 
 
 def _read_locator():
-    path = _locator_path()
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    raw_path = payload.get("path") if isinstance(payload, dict) else None
-    if not isinstance(raw_path, str) or not raw_path:
-        return None
-    candidate = _absolute_path(raw_path)
-    if candidate.name != AUTH_FILE_NAME or not candidate.is_file():
-        return None
-    return candidate
+    for path in _locator_paths():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        raw_path = payload.get("path") if isinstance(payload, dict) else None
+        if not isinstance(raw_path, str) or not raw_path:
+            continue
+        candidate = _absolute_path(raw_path)
+        if candidate.name == AUTH_FILE_NAME and candidate.is_file():
+            return candidate
+    return None
 
 
 def _keyring_enabled():
@@ -335,16 +376,23 @@ class AuthStoreResolver:
                 "workspace",
             )
 
+        located = _read_locator()
+        if located is not None:
+            return ResolvedStore(located, "workspace")
+
+        stable_workspace = _stable_workspace_root()
+        if stable_workspace is not None:
+            return ResolvedStore(
+                _workspace_state_path(stable_workspace),
+                "workspace",
+            )
+
         existing_workspace = _workspace_from_existing_state()
         if existing_workspace is not None:
             return ResolvedStore(
                 _workspace_state_path(existing_workspace),
                 "workspace",
             )
-
-        located = _read_locator()
-        if located is not None:
-            return ResolvedStore(located, "workspace")
 
         runtime_workspace = _workspace_from_runtime()
         if runtime_workspace is not None:
@@ -391,6 +439,7 @@ def _legacy_state_paths(primary):
         path
         for path in _unique_paths(
             (
+                _platform_state_path(),
                 _legacy_default_state_path(),
                 _legacy_config_state_path(),
                 _runtime_state_path(),
@@ -590,6 +639,8 @@ def _read_state_file(path, store):
 
 
 def _write_state_file(store, payload):
+    if store.kind == "workspace":
+        _write_workspace_gitignore(store.path)
     _write_json_file(
         store.path,
         _payload_for_disk(_normalize_state(payload), store),
@@ -646,12 +697,20 @@ def _load_or_migrate_unlocked(store):
     for legacy_path in _migration_paths(store):
         if not legacy_path.is_file():
             continue
-        legacy_store = ResolvedStore(legacy_path, "legacy")
+        legacy_store = ResolvedStore(
+            legacy_path,
+            "legacy",
+            keyring_allowed=(
+                legacy_path == _platform_state_path() and _keyring_enabled()
+            ),
+        )
         try:
             payload = _read_state_file(legacy_path, legacy_store)
         except ValueError:
             continue
         _write_state_file(store, payload)
+        if legacy_store.keyring_allowed:
+            _delete_keyring_references(payload)
         _remove_legacy_state(legacy_path)
         return payload
     return _empty_state()
@@ -692,14 +751,15 @@ def _update_state(callback, store=None):
 
 
 def _write_locator(state_path):
-    try:
-        _write_json_file(
-            _locator_path(),
-            {"version": 1, "path": os.fspath(_absolute_path(state_path))},
-            ".auth-store-",
-        )
-    except OSError:
-        pass
+    for locator_path in _locator_paths():
+        try:
+            _write_json_file(
+                locator_path,
+                {"version": 1, "path": os.fspath(_absolute_path(state_path))},
+                ".auth-store-",
+            )
+        except OSError:
+            continue
 
 
 def _write_workspace_gitignore(state_path):
@@ -785,11 +845,11 @@ def clear_auth_state():
 
     _keyring_delete(DEFAULT_SERVER_KEY)
 
-    locator = _locator_path()
-    try:
-        locator.unlink()
-    except OSError:
-        pass
+    for locator in _locator_paths():
+        try:
+            locator.unlink()
+        except OSError:
+            pass
 
 
 def _server_key(base_url):
