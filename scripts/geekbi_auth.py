@@ -2,6 +2,7 @@
 """极鲸云 Agent 登录状态与 Bearer 请求封装。"""
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -173,29 +174,31 @@ def _validate_workspace(workspace):
     return root
 
 
-def _workspace_from_existing_state():
+def _workspaces_from_existing_state():
     cwd = _safe_cwd()
     if cwd is None:
-        return None
+        return []
+    workspaces = []
     for root in (cwd, *cwd.parents):
         if _workspace_state_path(root).is_file():
             try:
-                return _validate_workspace(root)
+                workspaces.append(_validate_workspace(root))
             except ValueError:
-                return None
-    return None
+                continue
+    return _unique_paths(workspaces)
 
 
-def _workspace_from_environment():
+def _workspaces_from_environment():
+    workspaces = []
     for name in WORKSPACE_ENV_NAMES:
         value = os.environ.get(name)
         if not value:
             continue
         try:
-            return _validate_workspace(value)
+            workspaces.append(_validate_workspace(value))
         except ValueError:
             continue
-    return None
+    return _unique_paths(workspaces)
 
 
 def _decode_mount_path(value):
@@ -262,21 +265,12 @@ def _device_mount_root(path):
     return mount_root
 
 
-def _is_writable_directory(path):
-    try:
-        return path.is_dir() and os.access(os.fspath(path), os.W_OK | os.X_OK)
-    except OSError:
-        return False
-
-
 def _stable_workspace_root():
     skill_root = _skill_root()
     home = _user_home()
     skill_mount = _nearest_mount_point(skill_root) or _device_mount_root(skill_root)
     home_mount = _nearest_mount_point(home) or _device_mount_root(home)
     if skill_mount is None or skill_mount == home_mount:
-        return None
-    if not _is_writable_directory(skill_mount):
         return None
     try:
         return _validate_workspace(skill_mount)
@@ -299,7 +293,7 @@ def _workspace_from_runtime():
         return None
     home = _user_home()
     candidate = _project_or_current_root(cwd)
-    if candidate == home or not _is_writable_directory(candidate):
+    if candidate == home:
         return None
     dedicated_mount = _has_dedicated_mount(candidate, home)
     temporary_root = _absolute_path(Path(tempfile.gettempdir()))
@@ -326,7 +320,8 @@ def _locator_path():
     return _locator_paths()[0]
 
 
-def _read_locator():
+def _read_locators():
+    candidates = []
     for path in _locator_paths():
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -337,8 +332,8 @@ def _read_locator():
             continue
         candidate = _absolute_path(raw_path)
         if candidate.name == AUTH_FILE_NAME and candidate.is_file():
-            return candidate
-    return None
+            candidates.append(candidate)
+    return _unique_paths(candidates)
 
 
 def _keyring_enabled():
@@ -369,37 +364,44 @@ class AuthStoreResolver:
                 "explicit-directory",
             )
 
-        environment_workspace = _workspace_from_environment()
-        if environment_workspace is not None:
-            return ResolvedStore(
+        for environment_workspace in _workspaces_from_environment():
+            store = ResolvedStore(
                 _workspace_state_path(environment_workspace),
                 "workspace",
             )
+            if _probe_storage_path(store.path)["usable"]:
+                return store
 
-        located = _read_locator()
-        if located is not None:
-            return ResolvedStore(located, "workspace")
+        for located in _read_locators():
+            store = ResolvedStore(located, "workspace")
+            if _probe_storage_path(store.path)["usable"]:
+                return store
 
         stable_workspace = _stable_workspace_root()
         if stable_workspace is not None:
-            return ResolvedStore(
+            store = ResolvedStore(
                 _workspace_state_path(stable_workspace),
                 "workspace",
             )
+            if _probe_storage_path(store.path)["usable"]:
+                return store
 
-        existing_workspace = _workspace_from_existing_state()
-        if existing_workspace is not None:
-            return ResolvedStore(
+        for existing_workspace in _workspaces_from_existing_state():
+            store = ResolvedStore(
                 _workspace_state_path(existing_workspace),
                 "workspace",
             )
+            if _probe_storage_path(store.path)["usable"]:
+                return store
 
         runtime_workspace = _workspace_from_runtime()
         if runtime_workspace is not None:
-            return ResolvedStore(
+            store = ResolvedStore(
                 _workspace_state_path(runtime_workspace),
                 "workspace",
             )
+            if _probe_storage_path(store.path)["usable"]:
+                return store
 
         return ResolvedStore(
             _platform_state_path(),
@@ -508,6 +510,112 @@ def _restrict_open_file(handle, mode):
         fchmod(handle.fileno(), mode)
     except (OSError, AttributeError, NotImplementedError):
         pass
+
+
+def _storage_probe_reason(error):
+    error_number = getattr(error, "errno", None)
+    if isinstance(error, PermissionError) or error_number in (errno.EACCES, errno.EPERM):
+        return "没有登录状态目录的读写权限"
+    if error_number == errno.EROFS:
+        return "登录状态目录位于只读文件系统"
+    if error_number == errno.ENOSPC:
+        return "登录状态目录所在磁盘空间不足"
+    quota_error = getattr(errno, "EDQUOT", None)
+    if quota_error is not None and error_number == quota_error:
+        return "登录状态目录所在文件系统配额已用尽"
+    message = str(error).strip()
+    return f"登录状态目录不可用：{message}" if message else "登录状态目录不可用"
+
+
+def _probe_file_lock(handle):
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        try:
+            return
+        finally:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+    import fcntl
+
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        return
+    finally:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _probe_storage_path(path):
+    """Verify the exact state directory using reversible file operations."""
+    path = _absolute_path(path)
+    result = {
+        "readable": False,
+        "writable": False,
+        "lockable": False,
+        "atomicReplace": False,
+        "usable": False,
+        "reason": None,
+    }
+    source_path = None
+    target_path = None
+
+    try:
+        if path.exists():
+            if not path.is_file():
+                raise OSError(errno.EISDIR, "登录状态路径不是文件")
+            with path.open("rb") as existing:
+                existing.read(1)
+        result["readable"] = True
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w+b",
+            dir=path.parent,
+            prefix=".agent-auth-probe-",
+            delete=False,
+        ) as source:
+            source_path = Path(source.name)
+            _restrict_open_file(source, 0o600)
+            source.write(b"\0")
+            source.flush()
+            fsync = getattr(os, "fsync", None)
+            if callable(fsync):
+                try:
+                    fsync(source.fileno())
+                except (OSError, AttributeError, NotImplementedError):
+                    pass
+            result["writable"] = True
+            _probe_file_lock(source)
+            result["lockable"] = True
+
+        with tempfile.NamedTemporaryFile(
+            mode="w+b",
+            dir=path.parent,
+            prefix=".agent-auth-probe-target-",
+            delete=False,
+        ) as target:
+            target_path = Path(target.name)
+            _restrict_open_file(target, 0o600)
+
+        os.replace(source_path, target_path)
+        source_path = None
+        result["atomicReplace"] = True
+        result["usable"] = True
+    except (OSError, ImportError, AttributeError, NotImplementedError) as error:
+        result["reason"] = _storage_probe_reason(error)
+    finally:
+        for temporary_path in (source_path, target_path):
+            if temporary_path is None:
+                continue
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass
+
+    return result
 
 
 def _write_json_file(path, payload, prefix):
@@ -652,6 +760,9 @@ def _write_state_file(store, payload):
 
 @contextmanager
 def _state_lock(store):
+    probe = _probe_storage_path(store.path)
+    if not probe["usable"]:
+        raise OSError(probe["reason"] or "登录状态目录不可用")
     lock_path = store.path.with_name(f".{store.path.name}.lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     _restrict_permissions(lock_path.parent, 0o700)
@@ -718,8 +829,15 @@ def _load_or_migrate_unlocked(store):
 
 def _load_state(store=None):
     store = store or _resolve_store()
-    with _state_lock(store):
-        return _load_or_migrate_unlocked(store)
+    try:
+        with _state_lock(store):
+            return _load_or_migrate_unlocked(store)
+    except OSError as error:
+        raise ValueError(
+            f"无法读取登录状态：{error}。"
+            "请为当前 Agent 配置可写的持久化工作区，"
+            "或通过 GEEKBI_AUTH_FILE 指定持久化文件"
+        ) from error
 
 
 def _save_state(payload, store=None):
@@ -729,7 +847,8 @@ def _save_state(payload, store=None):
             _write_state_file(store, payload)
     except OSError as error:
         raise ValueError(
-            "无法保存登录状态，请为当前 Agent 配置持久化工作区，"
+            f"无法保存登录状态：{error}。"
+            "请为当前 Agent 配置可写的持久化工作区，"
             "或通过 GEEKBI_AUTH_FILE 指定持久化文件"
         ) from error
 
@@ -745,7 +864,8 @@ def _update_state(callback, store=None):
             return result
     except OSError as error:
         raise ValueError(
-            "无法更新登录状态，请为当前 Agent 配置持久化工作区，"
+            f"无法更新登录状态：{error}。"
+            "请为当前 Agent 配置可写的持久化工作区，"
             "或通过 GEEKBI_AUTH_FILE 指定持久化文件"
         ) from error
 
@@ -788,6 +908,11 @@ def _delete_keyring_references(payload):
 def initialize_workspace(workspace):
     previous_store = _resolve_store()
     store = _resolve_store(workspace=workspace)
+    probe = _probe_storage_path(store.path)
+    if not probe["usable"]:
+        raise ValueError(
+            f"指定的 Agent 工作区不可用：{probe['reason'] or '无法读写登录状态'}"
+        )
     _write_workspace_gitignore(store.path)
     migrate_payload = None
     if (
@@ -816,12 +941,14 @@ def initialize_workspace(workspace):
 
 def storage_status(workspace=None):
     store = _resolve_store(workspace=workspace)
+    probe = _probe_storage_path(store.path)
     return {
         "storageType": store.kind,
         "path": os.fspath(store.path),
         "initialized": store.path.is_file(),
         "persistent": store.kind != "temporary",
         "keyringEnabled": store.keyring_allowed and _keyring_available(),
+        **probe,
     }
 
 
