@@ -8,7 +8,7 @@ import os
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -19,9 +19,10 @@ from platformdirs import user_config_path
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 2
 SUPPORTED_STATE_VERSIONS = {1, STATE_VERSION}
-SKILL_VERSION = "1.7.4"
+SKILL_VERSION = "1.7.6"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 AUTH_FILE_NAME = "agent-auth.json"
+AUTH_STATE_DIR = ".geekbi"
 
 
 class ActionRequired(Exception):
@@ -73,8 +74,29 @@ def _user_config_state_path():
     )
 
 
-def _resolve_store():
-    return ResolvedStore(_user_config_state_path())
+def _skill_state_path():
+    return _absolute_path(Path(__file__).parent.parent / AUTH_STATE_DIR / AUTH_FILE_NAME)
+
+
+def _workspace_state_path():
+    return _absolute_path(Path(os.getcwd()) / AUTH_STATE_DIR / AUTH_FILE_NAME)
+
+
+def _resolve_stores():
+    candidates = (
+        ResolvedStore(_user_config_state_path(), "user-config-directory"),
+        ResolvedStore(_skill_state_path(), "skill-directory"),
+        ResolvedStore(_workspace_state_path(), "working-directory"),
+    )
+    stores = []
+    seen_paths = set()
+    for store in candidates:
+        path_key = os.path.normcase(os.fspath(store.path))
+        if path_key in seen_paths:
+            continue
+        seen_paths.add(path_key)
+        stores.append(store)
+    return tuple(stores)
 
 
 def _empty_state():
@@ -322,70 +344,132 @@ def _state_lock(store):
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def _load_state_unlocked(store):
-    if store.path.is_file():
-        return _read_state_file(store.path)
+@contextmanager
+def _stores_lock(stores):
+    errors = []
+    with ExitStack() as stack:
+        locked_stores = []
+        for store in stores:
+            try:
+                stack.enter_context(_state_lock(store))
+                locked_stores.append(store)
+            except (OSError, ImportError, AttributeError, NotImplementedError) as error:
+                errors.append(f"{store.kind}: {_storage_probe_reason(error)}")
+        if not locked_stores:
+            reason = "；".join(errors) or "登录状态目录不可用"
+            raise OSError(reason)
+        yield tuple(locked_stores)
+
+
+def _load_state_from_stores(stores):
+    for store in stores:
+        if store.path.is_file():
+            return _read_state_file(store.path)
     return _empty_state()
 
 
-def _load_state():
-    store = _resolve_store()
+def _write_state_files(stores, payload):
+    normalized = _normalize_state(payload)
+    errors = []
+    written = 0
+    for store in stores:
+        try:
+            _write_state_file(store, normalized)
+            written += 1
+        except OSError as error:
+            errors.append(f"{store.kind}: {_storage_probe_reason(error)}")
+    if written == 0:
+        reason = "；".join(errors) or "登录状态目录不可用"
+        raise OSError(reason)
+
+
+def _state_file_matches(store, payload):
+    if not store.path.is_file():
+        return False
     try:
-        with _state_lock(store):
-            return _load_state_unlocked(store)
+        return _read_state_file(store.path) == _normalize_state(payload)
+    except (OSError, ValueError):
+        return False
+
+
+def _load_state():
+    try:
+        return _load_state_from_stores(_resolve_stores())
     except OSError as error:
         raise ValueError(
             f"无法读取登录状态：{error}。"
-            "请确保系统用户配置目录可写"
+            "请确保登录状态目录可访问"
         ) from error
 
 
 def _save_state(payload):
-    store = _resolve_store()
+    stores = _resolve_stores()
     try:
-        with _state_lock(store):
-            _write_state_file(store, payload)
+        with _stores_lock(stores) as locked_stores:
+            _write_state_files(locked_stores, payload)
     except OSError as error:
         raise ValueError(
             f"无法保存登录状态：{error}。"
-            "请确保系统用户配置目录可写"
+            "请确保至少有一个登录状态目录可写"
         ) from error
 
 
 def _update_state(callback):
-    store = _resolve_store()
+    stores = _resolve_stores()
     try:
-        with _state_lock(store):
-            payload = _load_state_unlocked(store)
+        with _stores_lock(stores) as locked_stores:
+            payload = _load_state_from_stores(stores)
             changed, result = callback(payload)
-            if changed:
-                _write_state_file(store, payload)
+            needs_sync = any(
+                not _state_file_matches(store, payload)
+                for store in locked_stores
+            )
+            if changed or needs_sync:
+                _write_state_files(locked_stores, payload)
             return result
     except OSError as error:
         raise ValueError(
             f"无法更新登录状态：{error}。"
-            "请确保系统用户配置目录可写"
+            "请确保至少有一个登录状态目录可写"
         ) from error
 
 
 def storage_status():
-    store = _resolve_store()
-    probe = _probe_storage_path(store.path)
+    stores = _resolve_stores()
+    store_statuses = []
+    for store in stores:
+        probe = _probe_storage_path(store.path)
+        store_statuses.append(
+            {
+                "storageType": store.kind,
+                "path": os.fspath(store.path),
+                "initialized": store.path.is_file(),
+                **probe,
+            }
+        )
+    active_store = next(
+        (store for store in stores if store.path.is_file()),
+        stores[0],
+    )
     return {
-        "storageType": store.kind,
-        "path": os.fspath(store.path),
-        "initialized": store.path.is_file(),
-        **probe,
+        "storageType": "mirrored",
+        "readPriority": [store.kind for store in stores],
+        "activeReadStorageType": active_store.kind,
+        "activeReadPath": os.fspath(active_store.path),
+        "initialized": any(item["initialized"] for item in store_statuses),
+        "usable": any(item["usable"] for item in store_statuses),
+        "stores": store_statuses,
     }
 
 
 def clear_auth_state():
-    try:
-        _resolve_store().path.unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        pass
+    for store in _resolve_stores():
+        try:
+            store.path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
 
 
 def _server_key(base_url):
@@ -658,11 +742,11 @@ def authenticated_json_request(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="管理系统用户配置目录中的极鲸云登录状态")
+    parser = argparse.ArgumentParser(description="管理极鲸云登录状态")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("storage-status", help="检查系统用户配置目录中的登录状态存储")
-    subparsers.add_parser("clear", help="清除系统用户配置目录中的登录状态")
+    subparsers.add_parser("storage-status", help="检查登录状态存储")
+    subparsers.add_parser("clear", help="清除登录状态")
     args = parser.parse_args()
 
     try:
