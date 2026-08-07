@@ -13,14 +13,15 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from platformdirs import user_config_path
+
 
 TOKEN_ENDPOINT = "/api/v1/agent/auth/token"
 STATE_VERSION = 2
 SUPPORTED_STATE_VERSIONS = {1, STATE_VERSION}
-SKILL_VERSION = "1.7.2"
+SKILL_VERSION = "1.7.4"
 SKILL_VERSION_HEADER = "X-GeekBI-Skill-Version"
 AUTH_FILE_NAME = "agent-auth.json"
-SKILL_STATE_PARTS = (".geekbi", "auth", AUTH_FILE_NAME)
 
 
 class ActionRequired(Exception):
@@ -51,7 +52,7 @@ class ActionRequired(Exception):
 
 
 class ResolvedStore:
-    def __init__(self, path, kind="skill-directory"):
+    def __init__(self, path, kind="user-config-directory"):
         self.path = _absolute_path(path)
         self.kind = kind
 
@@ -64,16 +65,16 @@ def _absolute_path(path):
         return Path(os.path.abspath(os.fspath(path)))
 
 
-def _skill_root():
-    return _absolute_path(Path(__file__).parent.parent)
-
-
-def _skill_state_path():
-    return _absolute_path(_skill_root().joinpath(*SKILL_STATE_PARTS))
+def _user_config_state_path():
+    return _absolute_path(
+        user_config_path("GeekBI", appauthor=False, ensure_exists=True)
+        / "temu-research-skill"
+        / AUTH_FILE_NAME
+    )
 
 
 def _resolve_store():
-    return ResolvedStore(_skill_state_path())
+    return ResolvedStore(_user_config_state_path())
 
 
 def _empty_state():
@@ -280,7 +281,6 @@ def _read_state_file(path):
 
 
 def _write_state_file(store, payload):
-    _write_skill_gitignore(store.path)
     _write_json_file(
         store.path,
         _normalize_state(payload),
@@ -336,7 +336,7 @@ def _load_state():
     except OSError as error:
         raise ValueError(
             f"无法读取登录状态：{error}。"
-            "请确保 Skill 安装目录可写"
+            "请确保系统用户配置目录可写"
         ) from error
 
 
@@ -348,7 +348,7 @@ def _save_state(payload):
     except OSError as error:
         raise ValueError(
             f"无法保存登录状态：{error}。"
-            "请确保 Skill 安装目录可写"
+            "请确保系统用户配置目录可写"
         ) from error
 
 
@@ -364,21 +364,8 @@ def _update_state(callback):
     except OSError as error:
         raise ValueError(
             f"无法更新登录状态：{error}。"
-            "请确保 Skill 安装目录可写"
+            "请确保系统用户配置目录可写"
         ) from error
-
-
-def _write_skill_gitignore(state_path):
-    skill_meta = state_path.parent.parent
-    ignore_path = skill_meta / ".gitignore"
-    if ignore_path.exists():
-        return
-    try:
-        ignore_path.parent.mkdir(parents=True, exist_ok=True)
-        ignore_path.write_text("*\n", encoding="utf-8")
-        _restrict_permissions(ignore_path, 0o600)
-    except OSError:
-        pass
 
 
 def storage_status():
@@ -671,11 +658,11 @@ def authenticated_json_request(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="管理 Skill 目录中的极鲸云登录状态")
+    parser = argparse.ArgumentParser(description="管理系统用户配置目录中的极鲸云登录状态")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("storage-status", help="检查 Skill 登录状态存储")
-    subparsers.add_parser("clear", help="清除 Skill 目录中的登录状态")
+    subparsers.add_parser("storage-status", help="检查系统用户配置目录中的登录状态存储")
+    subparsers.add_parser("clear", help="清除系统用户配置目录中的登录状态")
     args = parser.parse_args()
 
     try:
